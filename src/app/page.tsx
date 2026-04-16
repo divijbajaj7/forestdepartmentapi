@@ -128,7 +128,7 @@ export default function Home() {
           <h2 className="text-3xl font-bold mb-4">Ready to Validate Your Documents?</h2>
           <p className="text-green-100 mb-8 max-w-2xl mx-auto">
             Start validating your tender documents now. You&apos;ll need an API key from
-            OpenAI (for images) or Google Gemini (for PDFs and images).
+            OpenAI or Google Gemini (both support PDFs and images).
           </p>
           <Link
             href="/validate"

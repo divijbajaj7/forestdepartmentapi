@@ -27,11 +27,6 @@ export default function ValidatePage() {
       return;
     }
 
-    if (hasPdfDocuments && !geminiKey) {
-      setError("PDF documents require a Gemini API key. Please add a Gemini key or use image files only.");
-      return;
-    }
-
     if (!hasAnyKey) {
       setError("Please provide at least one API key");
       return;
@@ -126,7 +121,7 @@ export default function ValidatePage() {
               Step 1: Enter Your API Keys
             </h2>
             <p className="text-gray-600 mb-6">
-              Provide at least one API key. Use Gemini for PDFs, or OpenAI/Gemini for images.
+              Provide at least one API key. Both OpenAI and Gemini support PDF and image documents.
             </p>
 
             <ApiKeyInput
@@ -157,23 +152,10 @@ export default function ValidatePage() {
             </h2>
             <p className="text-gray-600 mb-6">
               Upload your tender documents or add URLs to documents stored online.
-              {geminiKey ? " PDF, PNG, JPG, WebP supported." : " PNG, JPG, WebP supported (add Gemini key for PDFs)."}
+              {" PDF, PNG, JPG, WebP supported."}
             </p>
 
             <FileUploader documents={documents} onChange={setDocuments} />
-
-            {/* Warning if PDF without Gemini key */}
-            {hasPdfDocuments && !geminiKey && (
-              <div className="mt-4 p-4 bg-yellow-50 border border-yellow-200 rounded-lg flex items-start gap-3">
-                <AlertCircle className="h-5 w-5 text-yellow-500 flex-shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-medium text-yellow-800">PDF Requires Gemini API Key</p>
-                  <p className="text-sm text-yellow-600">
-                    You have PDF files but no Gemini API key. Please go back and add a Gemini key, or remove the PDFs.
-                  </p>
-                </div>
-              </div>
-            )}
 
             {error && (
               <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-lg flex items-start gap-3">
@@ -195,7 +177,7 @@ export default function ValidatePage() {
               </button>
               <button
                 onClick={handleStartValidation}
-                disabled={documents.length === 0 || (hasPdfDocuments && !geminiKey)}
+                disabled={documents.length === 0}
                 className="flex items-center gap-2 bg-green-600 text-white px-6 py-3 rounded-lg font-medium hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 Start Validation
@@ -211,7 +193,7 @@ export default function ValidatePage() {
                 <p>https://uqqyaymisipxlpmsspjm.supabase.co/storage/v1/object/public/forest_validation_docs/17658908643428.pdf</p>
               </div>
               <p className="text-xs text-gray-400 mt-2">
-                These are PDF documents - requires Gemini API key.
+                These are PDF documents - works with both OpenAI and Gemini API keys.
               </p>
             </div>
           </div>

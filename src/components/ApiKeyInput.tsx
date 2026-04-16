@@ -87,7 +87,7 @@ export function ApiKeyInput({
         <div className="flex flex-wrap gap-4 text-sm text-blue-700">
           <div className="flex items-center gap-2">
             <FileText className="h-4 w-4" />
-            <span><strong>PDF:</strong> Gemini only</span>
+            <span><strong>PDF:</strong> Both APIs</span>
           </div>
           <div className="flex items-center gap-2">
             <Image className="h-4 w-4" />
@@ -95,7 +95,7 @@ export function ApiKeyInput({
           </div>
         </div>
         <p className="text-xs text-blue-600 mt-2">
-          Provide at least one API key. For PDF documents, Gemini API key is required.
+          Provide at least one API key. Both OpenAI and Gemini support PDF and image documents.
         </p>
       </div>
 
@@ -105,7 +105,7 @@ export function ApiKeyInput({
           <Key className="h-5 w-5 text-green-700" />
           <label className="font-medium text-gray-700">OpenAI API Key</label>
           <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full">
-            Images only
+            PDF + Images
           </span>
         </div>
 

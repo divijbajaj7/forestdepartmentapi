@@ -1,5 +1,5 @@
 import OpenAI from "openai";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { GoogleGenAI } from "@google/genai";
 import { ValidationReportSchema, type ValidationReport } from "@/types";
 
 const SYSTEM_PROMPT = `You are a strict government tender document validation AI for the Forest Department.
@@ -152,7 +152,7 @@ IMPORTANT: Return ONLY valid JSON matching this exact structure:
   ]
 }`;
 
-// OpenAI Validation (Images only: PNG, JPG, WebP, GIF)
+// OpenAI Validation (Images and PDFs)
 export async function runOpenAIValidation(
   apiKey: string,
   documents: Array<{ type: "url" | "base64"; content: string; mimeType: string; name?: string }>
@@ -161,7 +161,10 @@ export async function runOpenAIValidation(
     apiKey: apiKey,
   });
 
-  const content: OpenAI.Chat.Completions.ChatCompletionContentPart[] = [
+  const isPdf = (mimeType: string) => mimeType === "application/pdf";
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const content: any[] = [
     { type: "text", text: SYSTEM_PROMPT },
     { type: "text", text: "\n\n--- DOCUMENTS TO VALIDATE ---\n" },
   ];
@@ -170,23 +173,45 @@ export async function runOpenAIValidation(
     const doc = documents[i];
     content.push({ type: "text", text: `\n--- Document ${i + 1}: ${doc.name || "Unknown"} ---\n` });
 
-    if (doc.type === "base64") {
-      const dataUrl = `data:${doc.mimeType};base64,${doc.content}`;
-      content.push({
-        type: "image_url",
-        image_url: {
-          url: dataUrl,
-          detail: "high",
-        },
-      });
+    if (isPdf(doc.mimeType)) {
+      // Use file content type for PDFs
+      if (doc.type === "base64") {
+        content.push({
+          type: "file",
+          file: {
+            filename: doc.name || `document_${i + 1}.pdf`,
+            file_data: `data:application/pdf;base64,${doc.content}`,
+          },
+        });
+      } else {
+        content.push({
+          type: "file",
+          file: {
+            filename: doc.name || `document_${i + 1}.pdf`,
+            file_data: doc.content,
+          },
+        });
+      }
     } else {
-      content.push({
-        type: "image_url",
-        image_url: {
-          url: doc.content,
-          detail: "high",
-        },
-      });
+      // Use image_url for images
+      if (doc.type === "base64") {
+        const dataUrl = `data:${doc.mimeType};base64,${doc.content}`;
+        content.push({
+          type: "image_url",
+          image_url: {
+            url: dataUrl,
+            detail: "high",
+          },
+        });
+      } else {
+        content.push({
+          type: "image_url",
+          image_url: {
+            url: doc.content,
+            detail: "high",
+          },
+        });
+      }
     }
   }
 
@@ -214,47 +239,52 @@ export async function runGeminiValidation(
   apiKey: string,
   documents: Array<{ type: "url" | "base64"; content: string; mimeType: string; name?: string }>
 ): Promise<ValidationReport> {
-  const genAI = new GoogleGenerativeAI(apiKey);
+  const ai = new GoogleGenAI({ apiKey });
 
-  const model = genAI.getGenerativeModel({
-    model: "gemini-2.0-flash",
-    generationConfig: {
-      temperature: 0,
-      responseMimeType: "application/json",
-    },
-  });
-
-  const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } } | { fileData: { mimeType: string; fileUri: string } }> = [
+  // Build contents array with text and inline document data
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const contents: any[] = [
     { text: SYSTEM_PROMPT },
     { text: "\n\n--- DOCUMENTS TO VALIDATE ---\n" },
   ];
 
   for (let i = 0; i < documents.length; i++) {
     const doc = documents[i];
-    parts.push({ text: `\n--- Document ${i + 1}: ${doc.name || "Unknown"} ---\n` });
+    contents.push({ text: `\n--- Document ${i + 1}: ${doc.name || "Unknown"} ---\n` });
 
     if (doc.type === "base64") {
-      parts.push({
+      contents.push({
         inlineData: {
           mimeType: doc.mimeType,
           data: doc.content,
         },
       });
     } else {
-      parts.push({
-        fileData: {
+      // For URL-based documents, fetch and convert to base64 inline data
+      const response = await fetch(doc.content);
+      const arrayBuffer = await response.arrayBuffer();
+      const base64Data = Buffer.from(arrayBuffer).toString("base64");
+      contents.push({
+        inlineData: {
           mimeType: doc.mimeType,
-          fileUri: doc.content,
+          data: base64Data,
         },
       });
     }
   }
 
-  parts.push({ text: "\n\nNow analyze all documents and return the structured JSON validation report." });
+  contents.push({ text: "\n\nNow analyze all documents and return the structured JSON validation report." });
 
-  const result = await model.generateContent(parts);
-  const response = result.response;
-  const text = response.text();
+  const result = await ai.models.generateContent({
+    model: "gemini-2.0-flash",
+    contents: contents,
+    config: {
+      temperature: 0,
+      responseMimeType: "application/json",
+    },
+  });
+
+  const text = result.text ?? "";
 
   return parseValidationResponse(text);
 }
@@ -264,17 +294,7 @@ export async function runValidation(
   apiKeys: { openai?: string; gemini?: string },
   documents: Array<{ type: "url" | "base64"; content: string; mimeType: string; name?: string }>
 ): Promise<ValidationReport> {
-  const hasPdf = documents.some(doc => doc.mimeType === "application/pdf");
-
-  // If there are PDFs, we need Gemini
-  if (hasPdf) {
-    if (!apiKeys.gemini) {
-      throw new Error("PDF documents require a Gemini API key. Please provide a Gemini API key or convert PDFs to images.");
-    }
-    return runGeminiValidation(apiKeys.gemini, documents);
-  }
-
-  // For images only, prefer OpenAI if available, fallback to Gemini
+  // Prefer OpenAI if available (supports both images and PDFs), fallback to Gemini
   if (apiKeys.openai) {
     return runOpenAIValidation(apiKeys.openai, documents);
   }

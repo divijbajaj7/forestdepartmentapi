@@ -60,18 +60,6 @@ export async function POST(request: NextRequest) {
       }
     });
 
-    // Check if any PDFs without Gemini key
-    const hasPdf = transformedDocs.some(doc => doc.mimeType === "application/pdf");
-    if (hasPdf && !apiKeys.gemini) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "PDF documents require a Gemini API key. Please provide a Gemini API key or convert PDFs to images.",
-        },
-        { status: 400 }
-      );
-    }
-
     const result = await runValidation(apiKeys, transformedDocs);
 
     return NextResponse.json({
@@ -79,9 +67,11 @@ export async function POST(request: NextRequest) {
       data: result,
     });
   } catch (error) {
+    console.error("[POST /api/validate] Full Error:", JSON.stringify(error, Object.getOwnPropertyNames(error instanceof Error ? error : {}), 2));
     console.error("[POST /api/validate] Error:", error);
 
     const message = error instanceof Error ? error.message : "Unknown error occurred";
+    console.error("[POST /api/validate] Error message:", message);
 
     // Handle specific OpenAI API errors
     if (message.includes("Incorrect API key") || message.includes("invalid_api_key")) {
