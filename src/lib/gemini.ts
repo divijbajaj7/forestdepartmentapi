@@ -1,10 +1,11 @@
+import OpenAI from "openai";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { ValidationReportSchema, type ValidationReport } from "@/types";
 
 const SYSTEM_PROMPT = `You are a strict government tender document validation AI for the Forest Department.
 
 TASK:
-1. You will be provided with a list of document URLs or base64 encoded documents.
+1. You will be provided with a list of document images or PDFs.
 2. You must identify which Requirement S.N. (1-19 listed below) each document belongs to.
 3. Some requirements may have a "Main" document and one or more "Supporting" documents. Identify them accordingly.
 4. First, scan all documents to extract the following context for validation:
@@ -122,7 +123,7 @@ SN 19 — APS — Additional Performance Security (Bank Guarantee)
 
 ---
 INSTRUCTIONS:
-- Identify EVERY provided URL or document. If a document is identified as supporting a main document, list it in "supporting_documents".
+- Identify EVERY provided document. If a document is identified as supporting a main document, list it in "supporting_documents".
 - For each of the 19 requirements, if no matching document is found, set "document_found": false and "status": "FAIL".
 - Set overall_status = "ELIGIBLE" only if ALL 19 PASS.
 - Set overall_status = "REJECTED" if at least one FAIL.
@@ -151,21 +152,78 @@ IMPORTANT: Return ONLY valid JSON matching this exact structure:
   ]
 }`;
 
-export async function runValidation(
+// OpenAI Validation (Images only: PNG, JPG, WebP, GIF)
+export async function runOpenAIValidation(
+  apiKey: string,
+  documents: Array<{ type: "url" | "base64"; content: string; mimeType: string; name?: string }>
+): Promise<ValidationReport> {
+  const openai = new OpenAI({
+    apiKey: apiKey,
+  });
+
+  const content: OpenAI.Chat.Completions.ChatCompletionContentPart[] = [
+    { type: "text", text: SYSTEM_PROMPT },
+    { type: "text", text: "\n\n--- DOCUMENTS TO VALIDATE ---\n" },
+  ];
+
+  for (let i = 0; i < documents.length; i++) {
+    const doc = documents[i];
+    content.push({ type: "text", text: `\n--- Document ${i + 1}: ${doc.name || "Unknown"} ---\n` });
+
+    if (doc.type === "base64") {
+      const dataUrl = `data:${doc.mimeType};base64,${doc.content}`;
+      content.push({
+        type: "image_url",
+        image_url: {
+          url: dataUrl,
+          detail: "high",
+        },
+      });
+    } else {
+      content.push({
+        type: "image_url",
+        image_url: {
+          url: doc.content,
+          detail: "high",
+        },
+      });
+    }
+  }
+
+  content.push({ type: "text", text: "\n\nNow analyze all documents and return the structured JSON validation report." });
+
+  const response = await openai.chat.completions.create({
+    model: "gpt-4o",
+    messages: [
+      {
+        role: "user",
+        content: content,
+      },
+    ],
+    temperature: 0,
+    max_tokens: 16000,
+    response_format: { type: "json_object" },
+  });
+
+  const text = response.choices[0]?.message?.content || "";
+  return parseValidationResponse(text);
+}
+
+// Gemini Validation (PDFs and Images)
+export async function runGeminiValidation(
   apiKey: string,
   documents: Array<{ type: "url" | "base64"; content: string; mimeType: string; name?: string }>
 ): Promise<ValidationReport> {
   const genAI = new GoogleGenerativeAI(apiKey);
 
   const model = genAI.getGenerativeModel({
-    model: "gemini-1.5-flash",
+    model: "gemini-2.0-flash",
     generationConfig: {
       temperature: 0,
       responseMimeType: "application/json",
     },
   });
 
-  // Build the content parts
   const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } } | { fileData: { mimeType: string; fileUri: string } }> = [
     { text: SYSTEM_PROMPT },
     { text: "\n\n--- DOCUMENTS TO VALIDATE ---\n" },
@@ -183,7 +241,6 @@ export async function runValidation(
         },
       });
     } else {
-      // For URLs, we use fileData
       parts.push({
         fileData: {
           mimeType: doc.mimeType,
@@ -199,13 +256,43 @@ export async function runValidation(
   const response = result.response;
   const text = response.text();
 
-  // Parse and validate the response
+  return parseValidationResponse(text);
+}
+
+// Combined validation - auto-selects based on available keys and document types
+export async function runValidation(
+  apiKeys: { openai?: string; gemini?: string },
+  documents: Array<{ type: "url" | "base64"; content: string; mimeType: string; name?: string }>
+): Promise<ValidationReport> {
+  const hasPdf = documents.some(doc => doc.mimeType === "application/pdf");
+
+  // If there are PDFs, we need Gemini
+  if (hasPdf) {
+    if (!apiKeys.gemini) {
+      throw new Error("PDF documents require a Gemini API key. Please provide a Gemini API key or convert PDFs to images.");
+    }
+    return runGeminiValidation(apiKeys.gemini, documents);
+  }
+
+  // For images only, prefer OpenAI if available, fallback to Gemini
+  if (apiKeys.openai) {
+    return runOpenAIValidation(apiKeys.openai, documents);
+  }
+
+  if (apiKeys.gemini) {
+    return runGeminiValidation(apiKeys.gemini, documents);
+  }
+
+  throw new Error("Please provide either an OpenAI or Gemini API key.");
+}
+
+// Helper to parse and validate response
+function parseValidationResponse(text: string): ValidationReport {
   try {
     const parsed = JSON.parse(text);
     const validated = ValidationReportSchema.parse(parsed);
     return validated;
   } catch (parseError) {
-    // Try to extract JSON from the response if it contains extra text
     const jsonMatch = text.match(/\{[\s\S]*\}/);
     if (jsonMatch) {
       const parsed = JSON.parse(jsonMatch[0]);
@@ -222,7 +309,6 @@ export function fileToBase64(file: File): Promise<string> {
     reader.readAsDataURL(file);
     reader.onload = () => {
       const result = reader.result as string;
-      // Remove the data URL prefix (e.g., "data:application/pdf;base64,")
       const base64 = result.split(",")[1];
       resolve(base64);
     };

@@ -1,25 +1,50 @@
-const API_KEY_STORAGE_KEY = "gemini_api_key";
+const OPENAI_KEY_STORAGE = "openai_api_key";
+const GEMINI_KEY_STORAGE = "gemini_api_key";
 
-export function saveApiKey(apiKey: string): void {
+export function saveOpenAIKey(apiKey: string): void {
   if (typeof window !== "undefined") {
-    localStorage.setItem(API_KEY_STORAGE_KEY, apiKey);
+    localStorage.setItem(OPENAI_KEY_STORAGE, apiKey);
   }
 }
 
-export function getStoredApiKey(): string | null {
+export function getStoredOpenAIKey(): string | null {
   if (typeof window !== "undefined") {
-    return localStorage.getItem(API_KEY_STORAGE_KEY);
+    return localStorage.getItem(OPENAI_KEY_STORAGE);
   }
   return null;
 }
 
-export function clearApiKey(): void {
+export function clearOpenAIKey(): void {
   if (typeof window !== "undefined") {
-    localStorage.removeItem(API_KEY_STORAGE_KEY);
+    localStorage.removeItem(OPENAI_KEY_STORAGE);
   }
 }
 
-export function isValidApiKeyFormat(apiKey: string): boolean {
-  // Gemini API keys typically start with "AI" and are 39 characters
+export function saveGeminiKey(apiKey: string): void {
+  if (typeof window !== "undefined") {
+    localStorage.setItem(GEMINI_KEY_STORAGE, apiKey);
+  }
+}
+
+export function getStoredGeminiKey(): string | null {
+  if (typeof window !== "undefined") {
+    return localStorage.getItem(GEMINI_KEY_STORAGE);
+  }
+  return null;
+}
+
+export function clearGeminiKey(): void {
+  if (typeof window !== "undefined") {
+    localStorage.removeItem(GEMINI_KEY_STORAGE);
+  }
+}
+
+export function isValidOpenAIKey(apiKey: string): boolean {
+  // OpenAI API keys start with "sk-" and are typically 50+ characters
+  return apiKey.startsWith("sk-") && apiKey.length >= 40;
+}
+
+export function isValidGeminiKey(apiKey: string): boolean {
+  // Gemini API keys are typically 39 characters alphanumeric
   return apiKey.length >= 30 && /^[A-Za-z0-9_-]+$/.test(apiKey);
 }

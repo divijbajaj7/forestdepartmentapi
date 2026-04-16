@@ -12,14 +12,28 @@ type Step = "api-key" | "upload" | "validating" | "results";
 
 export default function ValidatePage() {
   const [step, setStep] = useState<Step>("api-key");
-  const [apiKey, setApiKey] = useState("");
+  const [openaiKey, setOpenaiKey] = useState("");
+  const [geminiKey, setGeminiKey] = useState("");
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<ValidationReport | null>(null);
 
+  const hasAnyKey = openaiKey || geminiKey;
+  const hasPdfDocuments = documents.some((doc) => doc.mimeType === "application/pdf");
+
   const handleStartValidation = async () => {
     if (documents.length === 0) {
       setError("Please add at least one document");
+      return;
+    }
+
+    if (hasPdfDocuments && !geminiKey) {
+      setError("PDF documents require a Gemini API key. Please add a Gemini key or use image files only.");
+      return;
+    }
+
+    if (!hasAnyKey) {
+      setError("Please provide at least one API key");
       return;
     }
 
@@ -31,7 +45,6 @@ export default function ValidatePage() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(apiKey && { "x-gemini-api-key": apiKey }),
         },
         body: JSON.stringify({
           documents: documents.map((doc) => ({
@@ -40,7 +53,8 @@ export default function ValidatePage() {
             mimeType: doc.mimeType,
             ...(doc.type === "url" ? { url: doc.url } : { data: doc.data }),
           })),
-          apiKey: apiKey || undefined,
+          openaiKey: openaiKey || undefined,
+          geminiKey: geminiKey || undefined,
         }),
       });
 
@@ -69,7 +83,6 @@ export default function ValidatePage() {
     setDocuments([]);
     setReport(null);
     setError(null);
-    setApiKey("");
     setStep("api-key");
   };
 
@@ -84,7 +97,7 @@ export default function ValidatePage() {
             <div className="flex items-center justify-center gap-4">
               <StepIndicator
                 number={1}
-                label="API Key"
+                label="API Keys"
                 active={step === "api-key"}
                 completed={step === "upload" || step === "validating"}
               />
@@ -106,35 +119,32 @@ export default function ValidatePage() {
           </div>
         )}
 
-        {/* Step 1: API Key */}
+        {/* Step 1: API Keys */}
         {step === "api-key" && (
           <div className="bg-white rounded-xl shadow-sm border p-6 md:p-8">
             <h2 className="text-2xl font-bold text-gray-800 mb-2">
-              Step 1: Enter Your API Key
+              Step 1: Enter Your API Keys
             </h2>
             <p className="text-gray-600 mb-6">
-              You need a Gemini API key to validate documents. Get one free from Google AI Studio.
+              Provide at least one API key. Use Gemini for PDFs, or OpenAI/Gemini for images.
             </p>
 
-            <ApiKeyInput value={apiKey} onChange={setApiKey} />
+            <ApiKeyInput
+              openaiKey={openaiKey}
+              geminiKey={geminiKey}
+              onOpenAIChange={setOpenaiKey}
+              onGeminiChange={setGeminiKey}
+            />
 
             <div className="mt-8 flex justify-end">
               <button
                 onClick={() => setStep("upload")}
-                disabled={!apiKey}
+                disabled={!hasAnyKey}
                 className="flex items-center gap-2 bg-green-600 text-white px-6 py-3 rounded-lg font-medium hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 Continue
                 <ArrowRight className="h-4 w-4" />
               </button>
-            </div>
-
-            <div className="mt-6 p-4 bg-blue-50 border border-blue-200 rounded-lg">
-              <p className="text-sm text-blue-800">
-                <strong>Note:</strong> If your administrator has configured a default API key,
-                you can skip this step by clicking Continue with an empty field. The system
-                will use the configured key.
-              </p>
             </div>
           </div>
         )}
@@ -147,10 +157,23 @@ export default function ValidatePage() {
             </h2>
             <p className="text-gray-600 mb-6">
               Upload your tender documents or add URLs to documents stored online.
-              Supported formats: PDF, PNG, JPG, WebP.
+              {geminiKey ? " PDF, PNG, JPG, WebP supported." : " PNG, JPG, WebP supported (add Gemini key for PDFs)."}
             </p>
 
             <FileUploader documents={documents} onChange={setDocuments} />
+
+            {/* Warning if PDF without Gemini key */}
+            {hasPdfDocuments && !geminiKey && (
+              <div className="mt-4 p-4 bg-yellow-50 border border-yellow-200 rounded-lg flex items-start gap-3">
+                <AlertCircle className="h-5 w-5 text-yellow-500 flex-shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-medium text-yellow-800">PDF Requires Gemini API Key</p>
+                  <p className="text-sm text-yellow-600">
+                    You have PDF files but no Gemini API key. Please go back and add a Gemini key, or remove the PDFs.
+                  </p>
+                </div>
+              </div>
+            )}
 
             {error && (
               <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-lg flex items-start gap-3">
@@ -172,7 +195,7 @@ export default function ValidatePage() {
               </button>
               <button
                 onClick={handleStartValidation}
-                disabled={documents.length === 0}
+                disabled={documents.length === 0 || (hasPdfDocuments && !geminiKey)}
                 className="flex items-center gap-2 bg-green-600 text-white px-6 py-3 rounded-lg font-medium hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 Start Validation
@@ -182,13 +205,13 @@ export default function ValidatePage() {
 
             {/* Sample URLs */}
             <div className="mt-8 p-4 bg-gray-50 border border-gray-200 rounded-lg">
-              <p className="text-sm font-medium text-gray-700 mb-2">Sample Document URLs (for testing):</p>
+              <p className="text-sm font-medium text-gray-700 mb-2">Sample Document URLs (for testing with Gemini):</p>
               <div className="text-xs text-gray-500 space-y-1 font-mono overflow-x-auto">
                 <p>https://uqqyaymisipxlpmsspjm.supabase.co/storage/v1/object/public/forest_validation_docs/17658908548022.pdf</p>
                 <p>https://uqqyaymisipxlpmsspjm.supabase.co/storage/v1/object/public/forest_validation_docs/17658908643428.pdf</p>
               </div>
               <p className="text-xs text-gray-400 mt-2">
-                These are sample documents from the backend repository for testing purposes.
+                These are PDF documents - requires Gemini API key.
               </p>
             </div>
           </div>

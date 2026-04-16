@@ -127,8 +127,8 @@ export default function Home() {
         <div className="bg-gradient-to-r from-green-700 to-green-800 rounded-2xl p-8 md:p-12 text-center text-white">
           <h2 className="text-3xl font-bold mb-4">Ready to Validate Your Documents?</h2>
           <p className="text-green-100 mb-8 max-w-2xl mx-auto">
-            Start validating your tender documents now. You&apos;ll need your own Gemini API key
-            (free from Google AI Studio).
+            Start validating your tender documents now. You&apos;ll need an API key from
+            OpenAI (for images) or Google Gemini (for PDFs and images).
           </p>
           <Link
             href="/validate"
@@ -149,7 +149,7 @@ export default function Home() {
               <span className="font-semibold text-gray-800">Forest Tender Validation</span>
             </div>
             <p className="text-sm text-gray-500">
-              Powered by Google Gemini AI • Built for Chhattisgarh Forest Department
+              Powered by OpenAI GPT-4o & Google Gemini • Built for Chhattisgarh Forest Department
             </p>
           </div>
         </div>
