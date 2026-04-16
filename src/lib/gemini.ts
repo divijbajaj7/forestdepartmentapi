@@ -306,16 +306,58 @@ export async function runValidation(
   throw new Error("Please provide either an OpenAI or Gemini API key.");
 }
 
+// Normalize AI response to match expected enum values
+function normalizeResponse(data: Record<string, unknown>): Record<string, unknown> {
+  const statusMap: Record<string, string> = {
+    "pass": "PASS",
+    "fail": "FAIL",
+    "review": "REVIEW",
+    "requires_review": "REVIEW",
+    "requires review": "REVIEW",
+    "flag_review": "REVIEW",
+    "flag review": "REVIEW",
+  };
+
+  const overallStatusMap: Record<string, string> = {
+    "eligible": "ELIGIBLE",
+    "rejected": "REJECTED",
+    "requires_review": "REQUIRES_REVIEW",
+    "requires review": "REQUIRES_REVIEW",
+    "review": "REQUIRES_REVIEW",
+  };
+
+  if (typeof data.overall_status === "string") {
+    const key = data.overall_status.toLowerCase().trim();
+    data.overall_status = overallStatusMap[key] || data.overall_status.toUpperCase().replace(/\s+/g, "_");
+  }
+
+  if (Array.isArray(data.results)) {
+    data.results = data.results.map((result: Record<string, unknown>) => {
+      if (typeof result.status === "string") {
+        const key = result.status.toLowerCase().trim();
+        result.status = statusMap[key] || result.status.toUpperCase();
+      }
+      // Ensure supporting_documents is always an array or undefined
+      if (result.supporting_documents === null) {
+        result.supporting_documents = [];
+      }
+      return result;
+    });
+  }
+
+  return data;
+}
+
 // Helper to parse and validate response
 function parseValidationResponse(text: string): ValidationReport {
   try {
-    const parsed = JSON.parse(text);
+    const parsed = normalizeResponse(JSON.parse(text));
     const validated = ValidationReportSchema.parse(parsed);
     return validated;
   } catch (parseError) {
     const jsonMatch = text.match(/\{[\s\S]*\}/);
     if (jsonMatch) {
-      const parsed = JSON.parse(jsonMatch[0]);
+      const parsed = normalizeResponse(JSON.parse(jsonMatch[0]));
       const validated = ValidationReportSchema.parse(parsed);
       return validated;
     }
