@@ -7,6 +7,7 @@ import { FileUploader, type DocumentItem } from "@/components/FileUploader";
 import { ValidationResults } from "@/components/ValidationResults";
 import { type ValidationReport } from "@/types";
 import { Loader2, AlertCircle, ArrowRight, ArrowLeft, CheckCircle } from "lucide-react";
+import { validateDocuments } from "@/app/actions";
 
 type Step = "api-key" | "upload" | "validating" | "results";
 
@@ -36,30 +37,22 @@ export default function ValidatePage() {
     setStep("validating");
 
     try {
-      const response = await fetch("/api/validate", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          documents: documents.map((doc) => ({
-            type: doc.type,
-            name: doc.name,
-            mimeType: doc.mimeType,
-            ...(doc.type === "url" ? { url: doc.url } : { data: doc.data }),
-          })),
-          openaiKey: openaiKey || undefined,
-          geminiKey: geminiKey || undefined,
-        }),
-      });
-
-      const result = await response.json();
+      const result = await validateDocuments(
+        documents.map((doc) => ({
+          type: doc.type,
+          name: doc.name,
+          mimeType: doc.mimeType,
+          ...(doc.type === "url" ? { url: doc.url } : { data: doc.data }),
+        })),
+        openaiKey || undefined,
+        geminiKey || undefined
+      );
 
       if (!result.success) {
         throw new Error(result.error || "Validation failed");
       }
 
-      setReport(result.data);
+      setReport(result.data!);
       setStep("results");
     } catch (err) {
       setError(err instanceof Error ? err.message : "An unexpected error occurred");
